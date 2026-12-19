@@ -28,6 +28,7 @@ def map_error_code_to_http_status_code(error_code: ErrorCode) -> int:
 
 
 _error_code_to_http_status_code_map: dict[ErrorCode, int] = {
+    ErrorCode.NOT_FOUND: 404,
     ErrorCode.INTERNAL_SERVER_ERROR: 500,
 }
 

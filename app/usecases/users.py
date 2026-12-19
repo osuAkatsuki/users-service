@@ -10,9 +10,15 @@ from app.models.users import Badge
 from app.models.users import CustomBadge
 from app.models.users import TournamentBadge
 from app.models.users import User
+from app.repositories import access_tokens
 from app.repositories import clans
+from app.repositories import identity_tokens
+from app.repositories import irc_tokens
 from app.repositories import lastfm_flags
+from app.repositories import leaderboards
 from app.repositories import password_recovery
+from app.repositories import profile_backgrounds
+from app.repositories import remember_tokens
 from app.repositories import user_badges
 from app.repositories import user_hwid_associations
 from app.repositories import user_ip_associations
@@ -232,15 +238,15 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [leave as-is] users_stats
     # - [leave as-is] rx_stats
     # - [leave as-is] ap_stats
-    # - [TODO/AC] ip_user
-    # - [TODO/AC] hw_user
+    # - [delete] ip_user
+    # - [delete] hw_user
     # - [leave as-is] user_badges
     # - [leave as-is] user_tourmnt_badges
     # - [leave as-is] user_achievements
     # - [transfer perms if owner & kick] clans
-    # - [leave as-is] identity_tokens
-    # - [leave as-is] irc_tokens
-    # - [TODO/AC] lastfm_flags
+    # - [delete] identity_tokens
+    # - [delete] irc_tokens
+    # - [delete] lastfm_flags
     # - [leave as-is] beatmaps_rating
     # - [leave as-is] clan_requests (empty?)
     # - [leave as-is] comments
@@ -252,9 +258,10 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [delete] password_recovery
     # - [TODO/AC] patcher_detections
     # - [TODO/AC] patcher_token_logs
-    # - [TODO] profile_backgrounds (and filesystem data)
+    # - [TODO] messages
+    # - [delete] profile_backgrounds (and the files)
     # - [TODO] rap_logs
-    # - [leave as-is] remember
+    # - [delete] remember
     # - [leave as-is] reports
     # - [leave as-is] rework_queue
     # - [leave as-is] rework_scores
@@ -265,7 +272,7 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [leave as-is] scores_relax
     # - [leave as-is] scores_first
     # - [TODO/AC] score_submission_logs
-    # - [leave as-is] tokens
+    # - [delete] tokens
     # - [leave as-is] user_relationships
     # - [leave as-is] user_beatmaps
     # - [leave as-is] user_favourites
@@ -281,83 +288,96 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - username / username aka
     # - email
     # - clan association
+    # - linked discord, twitch & osu! accounts
     # - country
     # - (potetnailly) user notes
     # - (potentially) userpage content
 
-    transaction = await app.state.database.transaction()
+    user = await users.fetch_one_by_user_id(user_id)
+    if user is None:
+        return Error(
+            error_code=ErrorCode.NOT_FOUND,
+            user_feedback="User not found.",
+        )
+
     try:
-        user = await users.fetch_one_by_user_id(user_id)
-        if user is None:
-            return Error(
-                error_code=ErrorCode.NOT_FOUND,
-                user_feedback="User not found.",
-            )
+        async with app.state.database.transaction():
+            await _hand_over_clan(user)
 
-        if user.clan_id:
-            clan = await clans.fetch_one_by_clan_id(user.clan_id)
-            if clan is not None:
-                if user.id == clan.owner:
-                    # transfer clan ownership to another member, if available
-                    other_clan_members = sorted(
-                        [
-                            u
-                            for u in await users.fetch_many_by_clan_id(user.clan_id)
-                            if u.id != user.id
-                        ],
-                        # XXX: heuristic; clan join date would be better
-                        #      but it is not something we currently store
-                        key=lambda u: (u.privileges, u.latest_activity),
-                    )
-                    if other_clan_members:
-                        new_owner = other_clan_members[0]
-                        await clans.update_owner(user.clan_id, new_owner.id)
-                    else:
-                        # no other members in the clan; just delete it
-                        await clans.delete_one_by_clan_id(user.clan_id)
+            await access_tokens.delete_many_by_user_id(user_id)
+            await remember_tokens.delete_many_by_user_id(user_id)
+            await identity_tokens.delete_many_by_user_id(user_id)
+            await irc_tokens.delete_many_by_user_id(user_id)
+            await password_recovery.delete_many_by_user_id(user_id)
 
-        await password_recovery.delete_many_by_user_id(user_id)
+            # TODO: consider what ac data should be anonymized instead of wiped
+            await user_ip_associations.delete_many_by_user_id(user_id)
+            await user_hwid_associations.delete_many_by_user_id(user_id)
+            await lastfm_flags.delete_many_by_user_id(user_id)
+            # TODO: patcher_detections & patcher_token_logs
 
-        # TODO: consider what ac data should be anonymized instead of wiped
-        await user_ip_associations.delete_many_by_user_id(user_id)
-        await user_hwid_associations.delete_many_by_user_id(user_id)
-        await lastfm_flags.delete_many_by_user_id(user_id)
-        # TODO: patcher_detections & patcher_token_logs
+            # TODO: wipe or anonymize all replay data.
+            #       probably a good idea to call scores-service
 
-        # TODO: wipe or anonymize all replay data.
-        #       probably a good idea to call scores-service
+            # TODO: wipe all static content (screenshots, etc.)
+            # TODO: potentially wipe youtube uploads
 
-        # TODO: wipe all static content (screenshots, profile bgs, etc.)
-        # TODO: potentially wipe youtube uploads
+            await profile_backgrounds.delete_one_by_user_id(user_id)
 
-        # last step of the process; remove all associated pii
-        # TODO: split this to make it more clear what's being done
-        #       at the usecase layer
-        await users.anonymize_one_by_user_id(user_id)
-        await assets.delete_avatar_by_user_id(user_id)
+            # last step of the process; remove all associated pii
+            # TODO: split this to make it more clear what's being done
+            #       at the usecase layer
+            await users.anonymize_one_by_user_id(user_id)
 
-        # TODO: (technically required) anonymize data in data backups
+            await leaderboards.remove_user(user_id, country=user.country)
 
-        # inform other systems of the user's deletion (or "ban")
+            # files can't be rolled back, so delete them once the rest has worked
+            await assets.delete_avatar_by_user_id(user_id)
+            await assets.delete_profile_background_by_user_id(user_id)
+
+            # TODO: (technically required) anonymize data in data backups
+
+        # inform other systems of the user's deletion (or "ban"). they read the
+        # user from the database, so this has to come after the commit
         await app.state.redis.publish("peppy:ban", str(user_id))
-
-        # TODO: make sure they're removed from leaderboards
     except Exception:
         logging.exception(
             "Failed to process GDPR/CCPA user deletion request",
             extra={"user_id": user_id},
         )
-        await transaction.rollback()
         return Error(
             error_code=ErrorCode.INTERNAL_SERVER_ERROR,
             user_feedback="Failed to process user deletion request.",
         )
-    else:
-        logging.info(
-            "Successfully processed GDPR/CCPA user deletion request",
-            # NOTE: intentionally not logging any pii
-            extra={"user_id": user_id},
-        )
-        await transaction.commit()
 
+    logging.info(
+        "Successfully processed GDPR/CCPA user deletion request",
+        # NOTE: intentionally not logging any pii
+        extra={"user_id": user_id},
+    )
+    return None
+
+
+async def _hand_over_clan(user: users.User) -> None:
+    """Give the user's clan to another member, or delete it if there is none."""
+    if not user.clan_id:
+        return None
+
+    clan = await clans.fetch_one_by_clan_id(user.clan_id)
+    if clan is None or clan.owner != user.id:
+        return None
+
+    other_members = [
+        member
+        for member in await users.fetch_many_by_clan_id(user.clan_id)
+        if member.id != user.id
+    ]
+    if not other_members:
+        await clans.delete_one_by_clan_id(user.clan_id)
+        return None
+
+    # XXX: heuristic; clan join date would be better
+    #      but it is not something we currently store
+    new_owner = max(other_members, key=lambda u: (u.privileges, u.latest_activity))
+    await clans.update_owner(user.clan_id, new_owner.id)
     return None

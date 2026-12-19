@@ -1,5 +1,3 @@
-import logging
-
 import httpx
 
 from app import settings
@@ -11,16 +9,14 @@ assets_service_http_client = httpx.AsyncClient(
 
 
 async def delete_avatar_by_user_id(user_id: int) -> None:
-    try:
-        response = await assets_service_http_client.delete(
-            f"/api/v1/users/{user_id}/avatar",
-        )
-        if response.status_code == 404:
-            return None
-        response.raise_for_status()
-    except Exception:
-        logging.exception(
-            "Failed to delete user avatar by user id",
-            extra={"user_id": user_id},
-        )
-        return None
+    response = await assets_service_http_client.delete(
+        f"/api/v1/users/{user_id}/avatar",
+    )
+    response.raise_for_status()
+
+
+async def delete_profile_background_by_user_id(user_id: int) -> None:
+    response = await assets_service_http_client.delete(
+        f"/api/v1/users/{user_id}/profile-background",
+    )
+    response.raise_for_status()

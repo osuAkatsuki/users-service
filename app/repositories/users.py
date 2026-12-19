@@ -8,6 +8,8 @@ from app import security
 from app.common_types import GameMode
 from app.common_types import UserPlayStyle
 from app.common_types import UserPrivileges
+from app.repositories import access_tokens
+from app.repositories import remember_tokens
 
 
 class User(BaseModel):
@@ -154,12 +156,8 @@ async def update_password(user_id: int, *, new_hashed_password: str) -> None:
 
     async with app.state.database.transaction():
         await app.state.database.execute(query, params)
-        await app.state.database.execute(
-            "DELETE FROM tokens WHERE user = :user_id", {"user_id": user_id},
-        )
-        await app.state.database.execute(
-            "DELETE FROM remember WHERE userid = :user_id", {"user_id": user_id},
-        )
+        await access_tokens.delete_many_by_user_id(user_id)
+        await remember_tokens.delete_many_by_user_id(user_id)
 
 
 async def update_email_address(user_id: int, new_email_address: str) -> None:
@@ -213,7 +211,13 @@ async def anonymize_one_by_user_id(user_id: int, /) -> None:
                notes = :notes,
                country = :country,
                privileges = :privileges,
-               clan_id = :clan_id
+               clan_id = :clan_id,
+               user_title = NULL,
+               discord_account_id = NULL,
+               twitch_account_id = NULL,
+               twitch_username = NULL,
+               official_osu_user_id = NULL,
+               official_osu_username = NULL
            WHERE id = :user_id
         """,
         {
