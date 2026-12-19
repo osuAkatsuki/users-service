@@ -5,6 +5,8 @@ from app import settings
 assets_service_http_client = httpx.AsyncClient(
     base_url=settings.ASSETS_SERVICE_BASE_URL,
     headers={"X-Api-Key": settings.ASSETS_SERVICE_API_KEY},
+    # account deletion makes two calls, and the admin panel waits 30 seconds for it
+    timeout=10,
 )
 
 

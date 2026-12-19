@@ -16,6 +16,7 @@ from app.repositories import identity_tokens
 from app.repositories import irc_tokens
 from app.repositories import lastfm_flags
 from app.repositories import leaderboards
+from app.repositories import messages
 from app.repositories import password_recovery
 from app.repositories import profile_backgrounds
 from app.repositories import remember_tokens
@@ -239,14 +240,14 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [leave as-is] rx_stats
     # - [leave as-is] ap_stats
     # - [delete] ip_user
-    # - [delete] hw_user
+    # - [delete, unless restricted or banned] hw_user
     # - [leave as-is] user_badges
     # - [leave as-is] user_tourmnt_badges
     # - [leave as-is] user_achievements
     # - [transfer perms if owner & kick] clans
     # - [delete] identity_tokens
     # - [delete] irc_tokens
-    # - [delete] lastfm_flags
+    # - [delete, unless restricted or banned] lastfm_flags
     # - [leave as-is] beatmaps_rating
     # - [leave as-is] clan_requests (empty?)
     # - [leave as-is] comments
@@ -258,7 +259,7 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [delete] password_recovery
     # - [TODO/AC] patcher_detections
     # - [TODO/AC] patcher_token_logs
-    # - [TODO] messages
+    # - [delete] messages they sent
     # - [delete] profile_backgrounds (and the files)
     # - [TODO] rap_logs
     # - [delete] remember
@@ -301,6 +302,13 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
         )
 
     try:
+        # files come first, because deleting them can fail but also be repeated
+        await assets.delete_avatar_by_user_id(user_id)
+        await assets.delete_profile_background_by_user_id(user_id)
+
+        # deleting an account doesn't lift a restriction or ban
+        was_banned = _is_restricted_or_banned(user)
+
         async with app.state.database.transaction():
             await _hand_over_clan(user)
 
@@ -310,10 +318,12 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
             await irc_tokens.delete_many_by_user_id(user_id)
             await password_recovery.delete_many_by_user_id(user_id)
 
-            # TODO: consider what ac data should be anonymized instead of wiped
+            await messages.delete_many_by_sender_id(user_id)
+
             await user_ip_associations.delete_many_by_user_id(user_id)
-            await user_hwid_associations.delete_many_by_user_id(user_id)
-            await lastfm_flags.delete_many_by_user_id(user_id)
+            if not was_banned:
+                await user_hwid_associations.delete_many_by_user_id(user_id)
+                await lastfm_flags.delete_many_by_user_id(user_id)
             # TODO: patcher_detections & patcher_token_logs
 
             # TODO: wipe or anonymize all replay data.
@@ -327,18 +337,13 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
             # last step of the process; remove all associated pii
             # TODO: split this to make it more clear what's being done
             #       at the usecase layer
-            await users.anonymize_one_by_user_id(user_id)
-
-            await leaderboards.remove_user(user_id, country=user.country)
-
-            # files can't be rolled back, so delete them once the rest has worked
-            await assets.delete_avatar_by_user_id(user_id)
-            await assets.delete_profile_background_by_user_id(user_id)
+            await users.anonymize_one_by_user_id(user_id, keep_ban_date=was_banned)
 
             # TODO: (technically required) anonymize data in data backups
 
-        # inform other systems of the user's deletion (or "ban"). they read the
-        # user from the database, so this has to come after the commit
+        # other systems read the user from the database, so before the commit they
+        # could still add them to leaderboards, or miss that they were deleted
+        await leaderboards.remove_user(user_id, country=user.country)
         await app.state.redis.publish("peppy:ban", str(user_id))
     except Exception:
         logging.exception(
@@ -356,6 +361,17 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
         extra={"user_id": user_id},
     )
     return None
+
+
+def _is_restricted_or_banned(user: users.User) -> bool:
+    return not user.privileges & (
+        UserPrivileges.USER_PUBLIC | UserPrivileges.USER_PENDING_VERIFICATION
+    )
+
+
+def _is_normal_player(user: users.User) -> bool:
+    required = UserPrivileges.USER_PUBLIC | UserPrivileges.USER_NORMAL
+    return user.privileges & required == required
 
 
 async def _hand_over_clan(user: users.User) -> None:
@@ -378,6 +394,9 @@ async def _hand_over_clan(user: users.User) -> None:
 
     # XXX: heuristic; clan join date would be better
     #      but it is not something we currently store
-    new_owner = max(other_members, key=lambda u: (u.privileges, u.latest_activity))
+    new_owner = max(
+        other_members,
+        key=lambda u: (_is_normal_player(u), u.latest_activity),
+    )
     await clans.update_owner(user.clan_id, new_owner.id)
     return None

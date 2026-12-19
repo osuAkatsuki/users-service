@@ -185,7 +185,7 @@ async def fetch_total_registered_user_count() -> int:
     return int(val)
 
 
-async def anonymize_one_by_user_id(user_id: int, /) -> None:
+async def anonymize_one_by_user_id(user_id: int, /, *, keep_ban_date: bool) -> None:
     dt = datetime.now().isoformat()
     new_hashed_password = security.hash_osu_password(secrets.token_hex(16))
     await app.state.database.execute(
@@ -201,7 +201,7 @@ async def anonymize_one_by_user_id(user_id: int, /) -> None:
                donor_expire = :donor_expire,
                latest_activity = :latest_activity,
                register_datetime = :register_datetime,
-               ban_datetime = :ban_datetime,
+               ban_datetime = IF(:keep_ban_date, ban_datetime, 0),
                silence_reason = :silence_reason,
                freeze_reason = :freeze_reason,
                can_custom_badge = :can_custom_badge,
@@ -232,7 +232,7 @@ async def anonymize_one_by_user_id(user_id: int, /) -> None:
             "donor_expire": 0,
             "latest_activity": 0,
             "register_datetime": 0,
-            "ban_datetime": 0,
+            "keep_ban_date": keep_ban_date,
             "silence_reason": "",
             "freeze_reason": "",
             "can_custom_badge": False,

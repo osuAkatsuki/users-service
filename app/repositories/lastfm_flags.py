@@ -75,12 +75,13 @@ async def delete_many_by_user_id(user_id: int, /) -> list[LastfmFlag]:
     if not recs:
         return []
 
-    query = """\
+    # user_id has no index, so deleting by it would lock the whole table
+    flag_ids = ", ".join(str(int(rec["id"])) for rec in recs)
+    query = f"""\
         DELETE FROM lastfm_flags
-        WHERE user_id = :user_id
+        WHERE id IN ({flag_ids})
     """
-    params = {"user_id": user_id}
-    await app.state.database.execute(query, params)
+    await app.state.database.execute(query)
 
     return [
         LastfmFlag(
