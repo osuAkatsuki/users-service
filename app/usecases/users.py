@@ -294,8 +294,7 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - (potetnailly) user notes
     # - (potentially) userpage content
 
-    user = await users.fetch_one_by_user_id(user_id)
-    if user is None:
+    if await users.fetch_one_by_user_id(user_id) is None:
         return Error(
             error_code=ErrorCode.NOT_FOUND,
             user_feedback="User not found.",
@@ -306,10 +305,14 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
         await assets.delete_avatar_by_user_id(user_id)
         await assets.delete_profile_background_by_user_id(user_id)
 
-        # deleting an account doesn't lift a restriction or ban
-        was_banned = _is_restricted_or_banned(user)
-
         async with app.state.database.transaction():
+            # staff may have banned them while the files were being deleted
+            user = await users.fetch_one_by_user_id(user_id, for_update=True)
+            assert user is not None
+
+            # deleting an account doesn't lift a restriction or ban
+            was_banned = _is_restricted_or_banned(user)
+
             await _hand_over_clan(user)
 
             await access_tokens.delete_many_by_user_id(user_id)

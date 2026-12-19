@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import BaseModel
 
 import app.state
+from app.repositories.batch_deletes import delete_in_batches
 
 
 class LastfmFlagType(IntFlag):
@@ -75,13 +76,7 @@ async def delete_many_by_user_id(user_id: int, /) -> list[LastfmFlag]:
     if not recs:
         return []
 
-    # user_id has no index, so deleting by it would lock the whole table
-    flag_ids = ", ".join(str(int(rec["id"])) for rec in recs)
-    query = f"""\
-        DELETE FROM lastfm_flags
-        WHERE id IN ({flag_ids})
-    """
-    await app.state.database.execute(query)
+    await delete_in_batches("lastfm_flags", column="user_id", value=user_id)
 
     return [
         LastfmFlag(

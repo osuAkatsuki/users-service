@@ -78,11 +78,16 @@ async def fetch_one_by_username(username: str) -> User | None:
     )
 
 
-async def fetch_one_by_user_id(user_id: int) -> User | None:
+async def fetch_one_by_user_id(
+    user_id: int,
+    *,
+    for_update: bool = False,
+) -> User | None:
     query = f"""\
         SELECT {READ_PARAMS}
         FROM users
         WHERE id = :user_id
+        {"FOR UPDATE" if for_update else ""}
     """
     params = {"user_id": user_id}
 
