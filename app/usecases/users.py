@@ -257,8 +257,8 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [leave as-is] match_game_scores
     # - [TODO/financial] notifications
     # - [delete] password_recovery
-    # - [TODO/AC] patcher_detections
-    # - [TODO/AC] patcher_token_logs
+    # - [leave as-is] patcher_detections
+    # - [leave as-is] patcher_token_logs
     # - [delete] messages they sent
     # - [delete] profile_backgrounds (and the files)
     # - [TODO] rap_logs
@@ -272,7 +272,7 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [leave as-is] scores_ap
     # - [leave as-is] scores_relax
     # - [leave as-is] scores_first
-    # - [TODO/AC] score_submission_logs
+    # - [leave as-is] score_submission_logs
     # - [delete] tokens
     # - [leave as-is] user_relationships
     # - [leave as-is] user_beatmaps
@@ -327,7 +327,6 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
             if not was_banned:
                 await user_hwid_associations.delete_many_by_user_id(user_id)
                 await lastfm_flags.delete_many_by_user_id(user_id)
-            # TODO: patcher_detections & patcher_token_logs
 
             # TODO: wipe or anonymize all replay data.
             #       probably a good idea to call scores-service
