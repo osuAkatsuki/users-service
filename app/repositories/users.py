@@ -8,6 +8,8 @@ from app import security
 from app.common_types import GameMode
 from app.common_types import UserPlayStyle
 from app.common_types import UserPrivileges
+from app.repositories import access_tokens
+from app.repositories import remember_tokens
 
 
 class User(BaseModel):
@@ -76,11 +78,16 @@ async def fetch_one_by_username(username: str) -> User | None:
     )
 
 
-async def fetch_one_by_user_id(user_id: int) -> User | None:
+async def fetch_one_by_user_id(
+    user_id: int,
+    *,
+    for_update: bool = False,
+) -> User | None:
     query = f"""\
         SELECT {READ_PARAMS}
         FROM users
         WHERE id = :user_id
+        {"FOR UPDATE" if for_update else ""}
     """
     params = {"user_id": user_id}
 
@@ -154,12 +161,8 @@ async def update_password(user_id: int, *, new_hashed_password: str) -> None:
 
     async with app.state.database.transaction():
         await app.state.database.execute(query, params)
-        await app.state.database.execute(
-            "DELETE FROM tokens WHERE user = :user_id", {"user_id": user_id},
-        )
-        await app.state.database.execute(
-            "DELETE FROM remember WHERE userid = :user_id", {"user_id": user_id},
-        )
+        await access_tokens.delete_many_by_user_id(user_id)
+        await remember_tokens.delete_many_by_user_id(user_id)
 
 
 async def update_email_address(user_id: int, new_email_address: str) -> None:
@@ -187,7 +190,7 @@ async def fetch_total_registered_user_count() -> int:
     return int(val)
 
 
-async def anonymize_one_by_user_id(user_id: int, /) -> None:
+async def anonymize_one_by_user_id(user_id: int, /, *, keep_ban_date: bool) -> None:
     dt = datetime.now().isoformat()
     new_hashed_password = security.hash_osu_password(secrets.token_hex(16))
     await app.state.database.execute(
@@ -203,7 +206,7 @@ async def anonymize_one_by_user_id(user_id: int, /) -> None:
                donor_expire = :donor_expire,
                latest_activity = :latest_activity,
                register_datetime = :register_datetime,
-               ban_datetime = :ban_datetime,
+               ban_datetime = IF(:keep_ban_date, ban_datetime, 0),
                silence_reason = :silence_reason,
                freeze_reason = :freeze_reason,
                can_custom_badge = :can_custom_badge,
@@ -213,7 +216,13 @@ async def anonymize_one_by_user_id(user_id: int, /) -> None:
                notes = :notes,
                country = :country,
                privileges = :privileges,
-               clan_id = :clan_id
+               clan_id = :clan_id,
+               user_title = NULL,
+               discord_account_id = NULL,
+               twitch_account_id = NULL,
+               twitch_username = NULL,
+               official_osu_user_id = NULL,
+               official_osu_username = NULL
            WHERE id = :user_id
         """,
         {
@@ -228,7 +237,7 @@ async def anonymize_one_by_user_id(user_id: int, /) -> None:
             "donor_expire": 0,
             "latest_activity": 0,
             "register_datetime": 0,
-            "ban_datetime": 0,
+            "keep_ban_date": keep_ban_date,
             "silence_reason": "",
             "freeze_reason": "",
             "can_custom_badge": False,

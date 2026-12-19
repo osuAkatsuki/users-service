@@ -73,3 +73,12 @@ async def delete_one(hashed_access_token: str) -> None:
     """
     params = {"hashed_access_token": hashed_access_token}
     await app.state.database.execute(query, params)
+
+
+async def delete_many_by_user_id(user_id: int, /) -> None:
+    query = """\
+        DELETE FROM tokens
+        WHERE user = :user_id
+    """
+    params = {"user_id": user_id}
+    await app.state.database.execute(query, params)
