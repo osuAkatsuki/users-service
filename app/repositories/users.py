@@ -8,8 +8,6 @@ from app import security
 from app.common_types import GameMode
 from app.common_types import UserPlayStyle
 from app.common_types import UserPrivileges
-from app.repositories import access_tokens
-from app.repositories import remember_tokens
 
 
 class User(BaseModel):
@@ -40,42 +38,6 @@ READ_PARAMS = """\
     clan_id, play_style, favourite_mode, custom_badge_icon, custom_badge_name, can_custom_badge, show_custom_badge,
     silence_reason, silence_end
 """
-
-
-async def fetch_one_by_username(username: str) -> User | None:
-    query = f"""\
-        SELECT {READ_PARAMS}
-        FROM users
-        WHERE username_safe = :username_safe
-    """
-    params = {"username_safe": username.lower().replace(" ", "_")}
-
-    user = await app.state.database.fetch_one(query, params)
-    if user is None:
-        return None
-
-    return User(
-        id=user["id"],
-        username=user["username"],
-        username_aka=user["username_aka"],
-        email=user["email"],
-        created_at=datetime.fromtimestamp(user["register_datetime"]),
-        latest_activity=datetime.fromtimestamp(user["latest_activity"]),
-        userpage_content=user["userpage_content"],
-        userpage_allowed=user["userpage_allowed"],
-        country=user["country"],
-        privileges=UserPrivileges(user["privileges"]),
-        hashed_password=user["password_md5"],
-        clan_id=user["clan_id"],
-        play_style=UserPlayStyle(user["play_style"]),
-        favourite_mode=GameMode(user["favourite_mode"]),
-        custom_badge_icon=user["custom_badge_icon"],
-        custom_badge_name=user["custom_badge_name"],
-        can_custom_badge=user["can_custom_badge"],
-        show_custom_badge=user["show_custom_badge"],
-        silence_reason=user["silence_reason"],
-        silence_end=user["silence_end"],
-    )
 
 
 async def fetch_one_by_user_id(
@@ -117,77 +79,6 @@ async def fetch_one_by_user_id(
         silence_reason=user["silence_reason"],
         silence_end=user["silence_end"],
     )
-
-
-async def username_is_taken(username: str) -> bool:
-    query = """\
-        SELECT 1
-        FROM users
-        WHERE username_safe = :username_safe
-    """
-    username_safe = username.lower().replace(" ", "_")
-    params = {"username_safe": username_safe}
-
-    return await app.state.database.fetch_one(query, params) is not None
-
-
-async def update_username(user_id: int, new_username: str) -> None:
-    query = """\
-        UPDATE users
-        SET username = :new_username,
-            username_safe = :new_username_safe
-        WHERE id = :user_id
-    """
-    new_username_safe = new_username.lower().replace(" ", "_")
-    params = {
-        "new_username": new_username,
-        "new_username_safe": new_username_safe,
-        "user_id": user_id,
-    }
-
-    await app.state.database.execute(query, params)
-
-
-async def update_password(user_id: int, *, new_hashed_password: str) -> None:
-    query = """\
-        UPDATE users
-        SET password_md5 = :new_hashed_password
-        WHERE id = :user_id
-    """
-    params = {
-        "new_hashed_password": new_hashed_password,
-        "user_id": user_id,
-    }
-
-    async with app.state.database.transaction():
-        await app.state.database.execute(query, params)
-        await access_tokens.delete_many_by_user_id(user_id)
-        await remember_tokens.delete_many_by_user_id(user_id)
-
-
-async def update_email_address(user_id: int, new_email_address: str) -> None:
-    query = """\
-        UPDATE users
-        SET email = :new_email_address
-        WHERE id = :user_id
-    """
-    params = {
-        "new_email_address": new_email_address,
-        "user_id": user_id,
-    }
-
-    await app.state.database.execute(query, params)
-
-
-async def fetch_total_registered_user_count() -> int:
-    query = """\
-        SELECT COUNT(*)
-        FROM users
-    """
-    val = await app.state.database.fetch_val(query)
-    if val is None:
-        return 0
-    return int(val)
 
 
 async def anonymize_one_by_user_id(user_id: int, /, *, keep_ban_date: bool) -> None:
