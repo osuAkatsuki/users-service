@@ -308,12 +308,8 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
         )
 
     try:
-        # files come first, because deleting them can fail but also be repeated
-        await assets.delete_avatar_by_user_id(user_id)
-        await assets.delete_profile_background_by_user_id(user_id)
-
         async with app.state.database.transaction():
-            # staff may have banned them while the files were being deleted
+            # staff may have banned them since they were read above
             user = await users.fetch_one_by_user_id(user_id, for_update=True)
             assert user is not None
 
@@ -354,6 +350,11 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
         # could still add them to leaderboards, or miss that they were deleted
         await leaderboards.remove_user(user_id, country=user.country)
         await app.state.redis.publish("peppy:ban", str(user_id))
+
+        # The files last: if deleting the account fails, nothing is lost. These are found by the id, which stays, so
+        # deleting the account again deletes them if this fails.
+        await assets.delete_avatar_by_user_id(user_id)
+        await assets.delete_profile_background_by_user_id(user_id)
     except Exception:
         logging.exception(
             "Failed to process GDPR/CCPA user deletion request",
