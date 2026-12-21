@@ -294,10 +294,17 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - (potetnailly) user notes
     # - (potentially) userpage content
 
-    if await users.fetch_one_by_user_id(user_id) is None:
+    user = await users.fetch_one_by_user_id(user_id)
+    if user is None:
         return Error(
             error_code=ErrorCode.NOT_FOUND,
             user_feedback="User not found.",
+        )
+    # Deleting can't be undone, so a staff account has to lose its privileges first, which the admin panel logs.
+    if user.id == BOT_USER_ID or _is_staff(user):
+        return Error(
+            error_code=ErrorCode.CONFLICT,
+            user_feedback="Staff accounts and the bot can't be deleted. Take away their staff privileges first.",
         )
 
     try:
@@ -363,6 +370,22 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
         extra={"user_id": user_id},
     )
     return None
+
+
+BOT_USER_ID = 999
+
+# What players, supporters and accounts pending verification have. Every other privilege is staff's.
+_PLAYER_PRIVILEGES = (
+    UserPrivileges.USER_PUBLIC
+    | UserPrivileges.USER_NORMAL
+    | UserPrivileges.USER_DONOR
+    | UserPrivileges.USER_PENDING_VERIFICATION
+    | UserPrivileges.USER_PREMIUM
+)
+
+
+def _is_staff(user: users.User) -> bool:
+    return bool(user.privileges & ~_PLAYER_PRIVILEGES)
 
 
 def _is_restricted_or_banned(user: users.User) -> bool:
