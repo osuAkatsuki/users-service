@@ -7,6 +7,7 @@ from app.errors import Error
 from app.errors import ErrorCode
 from app.repositories import access_tokens
 from app.repositories import clans
+from app.repositories import dan_grants
 from app.repositories import identity_tokens
 from app.repositories import irc_tokens
 from app.repositories import lastfm_flags
@@ -35,6 +36,8 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [leave as-is] user_badges
     # - [leave as-is] user_tourmnt_badges
     # - [leave as-is] user_achievements
+    # - [leave as-is] dan_clears
+    # - [delete] dan_grants (the proof can link to their accounts elsewhere)
     # - [transfer perms if owner & kick] clans
     # - [delete] identity_tokens
     # - [delete] irc_tokens
@@ -116,6 +119,8 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
             await password_recovery.delete_many_by_user_id(user_id)
 
             await messages.delete_many_by_sender_id(user_id)
+
+            await dan_grants.delete_many_by_user_id(user_id)
 
             await user_ip_associations.delete_many_by_user_id(user_id)
             if not was_banned:
