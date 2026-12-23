@@ -11,7 +11,6 @@ from app.repositories import dan_grants
 from app.repositories import identity_tokens
 from app.repositories import irc_tokens
 from app.repositories import lastfm_flags
-from app.repositories import leaderboards
 from app.repositories import messages
 from app.repositories import password_recovery
 from app.repositories import profile_backgrounds
@@ -142,9 +141,7 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
 
             # TODO: (technically required) anonymize data in data backups
 
-        # other systems read the user from the database, so before the commit they
-        # could still add them to leaderboards, or miss that they were deleted
-        await leaderboards.remove_user(user_id, country=user.country)
+        # after the commit, because bancho-service reads the user from the database
         await app.state.redis.publish("peppy:ban", str(user_id))
 
         # The files last: if deleting the account fails, nothing is lost. These are found by the id, which stays, so
