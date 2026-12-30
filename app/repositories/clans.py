@@ -17,15 +17,13 @@ class Clan(BaseModel):
     name: str
     tag: str
     description: str
-    icon: str
-    background: str
     owner: int
     invite: str
     status: ClanStatus
 
 
 READ_PARAMS = """\
-    id, name, tag, description, icon, background, owner, invite, status
+    id, name, tag, description, owner, invite, status
 """
 
 
@@ -46,8 +44,6 @@ async def fetch_one_by_clan_id(clan_id: int, /) -> Clan | None:
         name=clan["name"],
         tag=clan["tag"],
         description=clan["description"],
-        icon=clan["icon"],
-        background=clan["background"],
         owner=clan["owner"],
         invite=clan["invite"],
         status=ClanStatus(clan["status"]),
