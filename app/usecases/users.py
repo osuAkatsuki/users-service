@@ -13,7 +13,6 @@ from app.repositories import irc_tokens
 from app.repositories import lastfm_flags
 from app.repositories import messages
 from app.repositories import password_recovery
-from app.repositories import profile_backgrounds
 from app.repositories import remember_tokens
 from app.repositories import user_hwid_associations
 from app.repositories import user_ip_associations
@@ -53,7 +52,7 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
     # - [leave as-is] patcher_detections
     # - [leave as-is] patcher_token_logs
     # - [delete] messages they sent
-    # - [delete] profile_backgrounds (and the files)
+    # - [delete the files, by assets-service] uploads
     # - [TODO] rap_logs
     # - [delete] remember
     # - [leave as-is] reports
@@ -131,8 +130,6 @@ async def delete_one_by_user_id(user_id: int, /) -> None | Error:
 
             # TODO: wipe all static content (screenshots, etc.)
             # TODO: potentially wipe youtube uploads
-
-            await profile_backgrounds.delete_one_by_user_id(user_id)
 
             # last step of the process; remove all associated pii
             # TODO: split this to make it more clear what's being done
