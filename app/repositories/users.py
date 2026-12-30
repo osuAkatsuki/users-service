@@ -6,7 +6,6 @@ from pydantic import BaseModel
 import app.state
 from app import security
 from app.common_types import GameMode
-from app.common_types import UserPlayStyle
 from app.common_types import UserPrivileges
 
 
@@ -23,7 +22,6 @@ class User(BaseModel):
     privileges: UserPrivileges
     hashed_password: str
     clan_id: int
-    play_style: UserPlayStyle
     favourite_mode: GameMode
     custom_badge_icon: str
     custom_badge_name: str
@@ -35,7 +33,7 @@ class User(BaseModel):
 
 READ_PARAMS = """\
     id, username, username_aka, email, register_datetime, latest_activity, userpage_content, userpage_allowed, country, privileges, password_md5,
-    clan_id, play_style, favourite_mode, custom_badge_icon, custom_badge_name, can_custom_badge, show_custom_badge,
+    clan_id, favourite_mode, custom_badge_icon, custom_badge_name, can_custom_badge, show_custom_badge,
     silence_reason, silence_end
 """
 
@@ -70,7 +68,6 @@ async def fetch_one_by_user_id(
         privileges=UserPrivileges(user["privileges"]),
         hashed_password=user["password_md5"],
         clan_id=user["clan_id"],
-        play_style=UserPlayStyle(user["play_style"]),
         favourite_mode=GameMode(user["favourite_mode"]),
         custom_badge_icon=user["custom_badge_icon"],
         custom_badge_name=user["custom_badge_name"],
@@ -166,7 +163,6 @@ async def fetch_many_by_clan_id(clan_id: int, /) -> list[User]:
             privileges=UserPrivileges(user["privileges"]),
             hashed_password=user["password_md5"],
             clan_id=user["clan_id"],
-            play_style=UserPlayStyle(user["play_style"]),
             favourite_mode=GameMode(user["favourite_mode"]),
             custom_badge_icon=user["custom_badge_icon"],
             custom_badge_name=user["custom_badge_name"],
